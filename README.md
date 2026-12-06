@@ -44,4 +44,4 @@ Seek intervals, volume step size, and optional toggles (`enableVolumeKeys`, `ena
 
 | Style | Description | Install Command |
 |---|---|---|
-| *(coming soon)* | | |
+| [`stats-panel-style.css`](userstyles/stats-panel-style.css) | Restyles YouTube TV's Stats for Nerds overlay with configurable corner placement, compact font size, background opacity, and panel/label width via `:root` CSS variables. | `mkdir -p /storage/.kodi/userdata/addon_data/flatpak.vacuumtubemod/userData/userstyles && curl -fsSL https://raw.githubusercontent.com/atrugiel69/vacuumtubemod-extras/main/userstyles/stats-panel-style.css -o /storage/.kodi/userdata/addon_data/flatpak.vacuumtubemod/userData/userstyles/stats-panel-style.css` |
