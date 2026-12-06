@@ -1,0 +1,80 @@
+/*
+ * VacuumTube Mod Userstyle: Subtitle Styling & Vertical Offset
+ * Repository: atrugiel69/vacuumtubemod-extras
+ * File: userstyles/subtitle-styling.css
+ *
+ * Customize YouTube TV subtitle font, color, black outline, background,
+ * horizontal alignment, vertical offset, and scale by editing the :root
+ * CSS variables below.
+ */
+
+:root {
+  /* Font family, weight, and text color (default: Arial Bold, light gray) */
+  --vt-sub-font-family: Arial, Helvetica, sans-serif;
+  --vt-sub-font-weight: 700;
+  --vt-sub-color: #e0e0e0;
+
+/* Subtitle text color opacity (100% = solid, 0% = fully transparent) */
+  --vt-sub-text-opacity: 70%;
+
+  /* Proportional font scale (1 = YouTube TV default, e.g. 0.85 smaller, 1.2 larger) */
+  --vt-sub-scale: 1;
+
+/* Text outline stroke (no shadow) */
+  --vt-sub-stroke-color: #000000;
+  --vt-sub-stroke-width: 2px;
+  /* Stroke opacity (100% = solid, 0% = fully transparent) */
+  --vt-sub-stroke-opacity: 70%;
+
+  /* Caption text box background (default: transparent; e.g. rgba(0, 0, 0, 0.5) for a dark box) */
+  --vt-sub-bg: transparent;
+
+  /* Horizontal alignment & max width */
+  --vt-sub-align: center;
+  --vt-sub-max-width: 90%;
+
+  /* Vertical offset relative to YouTube TV's default position
+   * Positive values move subtitles DOWN (closer to the bottom edge).
+   * Negative values move subtitles UP (higher on screen).
+   * Default: 30px closer to bottom.
+   */
+  --vt-sub-offset-y: 30px;
+}
+
+.ytp-caption-window-container .caption-window {
+  left: 50% !important;
+  right: auto !important;
+  margin-left: 0 !important;
+  width: auto !important;
+  max-width: var(--vt-sub-max-width) !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  text-align: var(--vt-sub-align) !important;
+  transform: translate(-50%, var(--vt-sub-offset-y)) !important;
+}
+
+.ytp-caption-window-container .captions-text {
+  display: block !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  text-align: var(--vt-sub-align) !important;
+  zoom: var(--vt-sub-scale) !important;
+}
+
+.ytp-caption-window-container .caption-visual-line {
+  display: block !important;
+  text-align: var(--vt-sub-align) !important;
+}
+
+.ytp-caption-window-container .ytp-caption-segment {
+  font-family: var(--vt-sub-font-family) !important;
+  font-weight: var(--vt-sub-font-weight) !important;
+  color: color-mix(in srgb, var(--vt-sub-color) var(--vt-sub-text-opacity), transparent) !important;
+  background: var(--vt-sub-bg) !important;
+  background-color: var(--vt-sub-bg) !important;
+  -webkit-text-stroke-width: var(--vt-sub-stroke-width) !important;
+  -webkit-text-stroke-color: color-mix(in srgb, var(--vt-sub-stroke-color) var(--vt-sub-stroke-opacity), transparent) !important;
+  paint-order: stroke fill !important;
+  text-shadow: none !important;
+  filter: none !important;
+}
