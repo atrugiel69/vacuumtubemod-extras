@@ -1,0 +1,77 @@
+/*
+ * VacuumTube Mod Userstyle: Stats for Nerds Panel Styling
+ * Repository: atrugiel69/vacuumtubemod-extras
+ * File: userstyles/stats-panel-style.css
+ *
+ * Customize the appearance and corner placement of YouTube TV's
+ * Stats for Nerds overlay (.html5-video-info-panel) by editing the
+ * CSS variables below.
+ */
+
+:root {
+  /* Corner placement (default: top-right)
+   * Examples:
+   *   Top-right:    top: 24px;  right: 24px;  bottom: auto; left: auto;
+   *   Top-left:     top: 24px;  right: auto;  bottom: auto; left: 24px;
+   *   Bottom-right: top: auto;  right: 24px;  bottom: 24px; left: auto;
+   *   Bottom-left:  top: auto;  right: auto;  bottom: 24px; left: 24px;
+   */
+  --vt-stats-top: 24px;
+  --vt-stats-right: 24px;
+  --vt-stats-bottom: auto;
+  --vt-stats-left: auto;
+
+  /* Background opacity (0.0 = fully transparent, 1.0 = solid black) */
+  --vt-stats-bg-opacity: 0.6;
+
+  /* Compact typography & spacing */
+  --vt-stats-font-size: 13px;
+  --vt-stats-line-height: 1.35;
+  --vt-stats-padding: 10px 14px;
+  --vt-stats-border-radius: 6px;
+  --vt-stats-label-width: 11.5em;
+
+  /* Panel width (leave as auto / none for default sizing, e.g. 420px or 35vw to constrain) */
+  --vt-stats-width: auto;
+  --vt-stats-max-width: none;
+}
+
+.html5-video-info-panel {
+  position: fixed !important;
+  top: var(--vt-stats-top) !important;
+  right: var(--vt-stats-right) !important;
+  bottom: var(--vt-stats-bottom) !important;
+  left: var(--vt-stats-left) !important;
+  width: var(--vt-stats-width) !important;
+  min-width: 0 !important;
+  max-width: var(--vt-stats-max-width) !important;
+  padding: var(--vt-stats-padding) !important;
+  border-radius: var(--vt-stats-border-radius) !important;
+  background: rgba(18, 18, 18, var(--vt-stats-bg-opacity)) !important;
+  font-size: var(--vt-stats-font-size) !important;
+  line-height: var(--vt-stats-line-height) !important;
+  box-sizing: border-box !important;
+}
+
+.html5-video-info-panel-content {
+  margin: 0 !important;
+  padding: 0 !important;
+  min-width: 0 !important;
+  font-size: inherit !important;
+  line-height: inherit !important;
+}
+
+.html5-video-info-panel-content > div {
+  margin-bottom: 2px !important;
+}
+
+.html5-video-info-panel-content > div > div {
+  width: var(--vt-stats-label-width) !important;
+  min-width: 0 !important;
+  padding-right: 10px !important;
+  box-sizing: border-box !important;
+}
+
+.html5-video-info-panel-content > div:last-child {
+  margin-bottom: 0 !important;
+}
