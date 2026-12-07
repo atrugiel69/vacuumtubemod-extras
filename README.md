@@ -11,9 +11,21 @@ Optional community **Userscripts** (`.js`) and **Userstyles** (`.css`) for [Vacu
 
 | Script | Description | Install Command |
 |---|---|---|
+| [`auto-translate-156.js`](userscripts/auto-translate-156.js) | Expands YouTube TV's native Auto-translate caption menu to all 156 YouTube WEB auto-translation target languages via a static `document-start` catalog merge (zero extra network requests or polling). | `mkdir -p /storage/.kodi/userdata/addon_data/flatpak.vacuumtubemod/userData/userscripts && curl -fsSL https://raw.githubusercontent.com/atrugiel69/vacuumtubemod-extras/main/userscripts/auto-translate-156.js -o /storage/.kodi/userdata/addon_data/flatpak.vacuumtubemod/userData/userscripts/auto-translate-156.js` |
 | [`captions-management.js`](userscripts/captions-management.js) | Remembers your captions ON/OFF state across videos and restarts, and automatically selects native or auto-translated subtitle tracks based on the video's spoken language via configurable rules (keymap-agnostic). | `mkdir -p /storage/.kodi/userdata/addon_data/flatpak.vacuumtubemod/userData/userscripts && curl -fsSL https://raw.githubusercontent.com/atrugiel69/vacuumtubemod-extras/main/userscripts/captions-management.js -o /storage/.kodi/userdata/addon_data/flatpak.vacuumtubemod/userData/userscripts/captions-management.js` |
 | [`friendly-stats.js`](userscripts/friendly-stats.js) | Injects human-readable `Video` (e.g. `AV1 · 4K 60 fps · HDR10 10 bit`) and `Audio` (e.g. `E-AC-3 · 5.1 · 384 kbps`) summary rows into Stats for Nerds and formats the GMT `Date` row into compact local time (`YYYY-MM-DD HH:MM:SS`). | `mkdir -p /storage/.kodi/userdata/addon_data/flatpak.vacuumtubemod/userData/userscripts && curl -fsSL https://raw.githubusercontent.com/atrugiel69/vacuumtubemod-extras/main/userscripts/friendly-stats.js -o /storage/.kodi/userdata/addon_data/flatpak.vacuumtubemod/userData/userscripts/friendly-stats.js` |
 | [`kodi-standard-keymap.js`](userscripts/kodi-standard-keymap.js) | Kodi default `keyboard.xml` playback shortcuts, chapter navigation, playback speed, Stats for Nerds, and Audio/Subtitle track pickers for YouTube TV. | `mkdir -p /storage/.kodi/userdata/addon_data/flatpak.vacuumtubemod/userData/userscripts && curl -fsSL https://raw.githubusercontent.com/atrugiel69/vacuumtubemod-extras/main/userscripts/kodi-standard-keymap.js -o /storage/.kodi/userdata/addon_data/flatpak.vacuumtubemod/userData/userscripts/kodi-standard-keymap.js` |
+
+### `auto-translate-156.js` Reference
+
+Merges the static 156-language YouTube WEB catalog into `playerCaptionsTracklistRenderer.translationLanguages` at `document-start` whenever a video provides caption tracks. Works seamlessly with both YouTube TV's native **Captions -> Auto-translate** menu and `captions-management.js`.
+
+Edit the `CONFIG` block at the top of `auto-translate-156.js` to customize behavior:
+
+| Option | Default | Description |
+|---|---|---|
+| `sortAlphabetically` | `true` | Sort the merged Auto-translate language list A–Z by display name (`false` keeps YouTube TV's default subset first and appends the remaining languages). |
+| `debug` | `false` | Log merged language counts to the console for troubleshooting. |
 
 ### `captions-management.js` Reference
 
