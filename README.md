@@ -79,4 +79,4 @@ Seek intervals, volume step size, and optional toggles (`enableVolumeKeys`, `ena
 
 ## Credits
 
-Thanks to **frodo19** from LibreELEC forums for many ideas and suggestions.
+Thanks to **hcliec001** and **frodo19** from LibreELEC forums for many ideas and suggestions.
