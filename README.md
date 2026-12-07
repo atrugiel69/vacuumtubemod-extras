@@ -15,6 +15,7 @@ Optional community **Userscripts** (`.js`) and **Userstyles** (`.css`) for [Vacu
 | [`captions-management.js`](userscripts/captions-management.js) | Remembers your captions ON/OFF state across videos and restarts, and automatically selects native or auto-translated subtitle tracks based on the video's spoken language via configurable rules (keymap-agnostic). | `mkdir -p /storage/.kodi/userdata/addon_data/flatpak.vacuumtubemod/userData/userscripts && curl -fsSL https://raw.githubusercontent.com/atrugiel69/vacuumtubemod-extras/main/userscripts/captions-management.js -o /storage/.kodi/userdata/addon_data/flatpak.vacuumtubemod/userData/userscripts/captions-management.js` |
 | [`friendly-stats.js`](userscripts/friendly-stats.js) | Injects human-readable `Video` (e.g. `AV1 · 4K 60 fps · HDR10 10 bit`) and `Audio` (e.g. `E-AC-3 · 5.1 · 384 kbps`) summary rows into Stats for Nerds and formats the GMT `Date` row into compact local time (`YYYY-MM-DD HH:MM:SS`). | `mkdir -p /storage/.kodi/userdata/addon_data/flatpak.vacuumtubemod/userData/userscripts && curl -fsSL https://raw.githubusercontent.com/atrugiel69/vacuumtubemod-extras/main/userscripts/friendly-stats.js -o /storage/.kodi/userdata/addon_data/flatpak.vacuumtubemod/userData/userscripts/friendly-stats.js` |
 | [`kodi-standard-keymap.js`](userscripts/kodi-standard-keymap.js) | Kodi default `keyboard.xml` playback shortcuts, chapter navigation, playback speed, Stats for Nerds, and Audio/Subtitle track pickers for YouTube TV. | `mkdir -p /storage/.kodi/userdata/addon_data/flatpak.vacuumtubemod/userData/userscripts && curl -fsSL https://raw.githubusercontent.com/atrugiel69/vacuumtubemod-extras/main/userscripts/kodi-standard-keymap.js -o /storage/.kodi/userdata/addon_data/flatpak.vacuumtubemod/userData/userscripts/kodi-standard-keymap.js` |
+| [`remember-auto-translate.js`](userscripts/remember-auto-translate.js) | Remembers the auto-translation caption language (`tlang`) you last selected in YouTube TV's native Captions menu across videos and restarts, and automatically offers/selects it on subsequent videos. | `mkdir -p /storage/.kodi/userdata/addon_data/flatpak.vacuumtubemod/userData/userscripts && curl -fsSL https://raw.githubusercontent.com/atrugiel69/vacuumtubemod-extras/main/userscripts/remember-auto-translate.js -o /storage/.kodi/userdata/addon_data/flatpak.vacuumtubemod/userData/userscripts/remember-auto-translate.js` |
 
 ### `auto-translate-156.js` Reference
 
@@ -81,6 +82,21 @@ Edit the `CONFIG` block at the top of `friendly-stats.js` to customize behavior:
 | | `F8` | Toggle mute |
 
 Seek intervals, volume step size, and optional toggles (`enableVolumeKeys`, `enableMediaSessionChapters`) can be customized in the `CONFIG` block at the top of `kodi-standard-keymap.js`.
+
+### `remember-auto-translate.js` Reference
+
+Captures the `tlang` parameter from outgoing `timedtext` requests (and player caption selections) into `localStorage`, then injects and selects that language on subsequent videos at `document-start` with zero polling. Pairs well with `auto-translate-156.js`.
+
+> **Note:** If you already use `captions-management.js` with explicit `languageRules`, avoid enabling both scripts at the same time so they do not compete over the same caption track.
+
+Edit the `CONFIG` block at the top of `remember-auto-translate.js` to customize behavior:
+
+| Option | Default | Description |
+|---|---|---|
+| `applyViaPlayerApi` | `true` | Reinforce the remembered language via the player caption API whenever captions are active (covers cases where YouTube TV ignores `defaultCaptionTrackIndex`). Never forces captions ON when they are OFF. |
+| `preferNativeMatch` | `true` | Prefer a native subtitle track in your remembered language when the video already provides one instead of auto-translating into the same language. |
+| `respectManualOverridePerVideo` | `true` | Keep any manual caption track change you make during the current video without overwriting it. |
+| `debug` | `false` | Log decisions to the console for troubleshooting. |
 
 ## Userstyles
 
