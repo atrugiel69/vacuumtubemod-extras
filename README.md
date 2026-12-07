@@ -11,7 +11,23 @@ Optional community **Userscripts** (`.js`) and **Userstyles** (`.css`) for [Vacu
 
 | Script | Description | Install Command |
 |---|---|---|
+| [`captions-management.js`](userscripts/captions-management.js) | Remembers your captions ON/OFF state across videos and restarts, and automatically selects native or auto-translated subtitle tracks based on the video's spoken language via configurable rules (keymap-agnostic). | `mkdir -p /storage/.kodi/userdata/addon_data/flatpak.vacuumtubemod/userData/userscripts && curl -fsSL https://raw.githubusercontent.com/atrugiel69/vacuumtubemod-extras/main/userscripts/captions-management.js -o /storage/.kodi/userdata/addon_data/flatpak.vacuumtubemod/userData/userscripts/captions-management.js` |
 | [`kodi-standard-keymap.js`](userscripts/kodi-standard-keymap.js) | Kodi default `keyboard.xml` playback shortcuts, chapter navigation, playback speed, Stats for Nerds, and Audio/Subtitle track pickers for YouTube TV. | `mkdir -p /storage/.kodi/userdata/addon_data/flatpak.vacuumtubemod/userData/userscripts && curl -fsSL https://raw.githubusercontent.com/atrugiel69/vacuumtubemod-extras/main/userscripts/kodi-standard-keymap.js -o /storage/.kodi/userdata/addon_data/flatpak.vacuumtubemod/userData/userscripts/kodi-standard-keymap.js` |
+
+### `captions-management.js` Reference
+
+Hooks YouTube TV's player caption API directly—works with `kodi-standard-keymap.js`, custom remote keymaps, and the native YouTube TV subtitle controls without assuming specific keybindings.
+
+Edit the `CONFIG` block at the top of `captions-management.js` to customize behavior:
+
+| Option | Default | Description |
+|---|---|---|
+| `rememberOnOff` | `true` | Persist your last captions ON/OFF toggle in `localStorage` across videos and app restarts (`false` always enables captions when a rule matches). |
+| `defaultEnabled` | `false` | Initial captions state on first run before any ON/OFF preference has been saved. |
+| `languageRules` | `{ en: ['en'], '*': ['en'] }` | Map of spoken/audio ISO 639-1 language codes to ordered preferred caption languages (`'*'` = fallback for all other spoken languages; `['off']` = keep captions off for that audio language). Uncomment presets such as `de: ['de']`, `fr: ['fr']`, `es: ['es']`, or `it: ['it']` to prefer native-language subtitles for those languages instead of falling back to English. |
+| `preferManualOverAuto` | `true` | Prefer manually uploaded subtitles over auto-generated (`ASR`) tracks when both exist for the target language. |
+| `allowAutoTranslateFallback` | `true` | Fall back to YouTube auto-translation into your first preferred language when no matching native subtitle track exists. |
+| `respectManualOverridePerVideo` | `true` | Keep any manual subtitle track selection or toggle you make during the current video without overwriting it. |
 
 ### `kodi-standard-keymap.js` Reference
 
