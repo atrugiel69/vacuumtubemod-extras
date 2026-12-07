@@ -12,6 +12,7 @@ Optional community **Userscripts** (`.js`) and **Userstyles** (`.css`) for [Vacu
 | Script | Description | Install Command |
 |---|---|---|
 | [`captions-management.js`](userscripts/captions-management.js) | Remembers your captions ON/OFF state across videos and restarts, and automatically selects native or auto-translated subtitle tracks based on the video's spoken language via configurable rules (keymap-agnostic). | `mkdir -p /storage/.kodi/userdata/addon_data/flatpak.vacuumtubemod/userData/userscripts && curl -fsSL https://raw.githubusercontent.com/atrugiel69/vacuumtubemod-extras/main/userscripts/captions-management.js -o /storage/.kodi/userdata/addon_data/flatpak.vacuumtubemod/userData/userscripts/captions-management.js` |
+| [`friendly-stats.js`](userscripts/friendly-stats.js) | Injects human-readable `Video` (e.g. `AV1 · 4K 60 fps · HDR10 10 bit`) and `Audio` (e.g. `E-AC-3 · 5.1 · 384 kbps`) summary rows into Stats for Nerds and formats the GMT `Date` row into compact local time (`YYYY-MM-DD HH:MM:SS`). | `mkdir -p /storage/.kodi/userdata/addon_data/flatpak.vacuumtubemod/userData/userscripts && curl -fsSL https://raw.githubusercontent.com/atrugiel69/vacuumtubemod-extras/main/userscripts/friendly-stats.js -o /storage/.kodi/userdata/addon_data/flatpak.vacuumtubemod/userData/userscripts/friendly-stats.js` |
 | [`kodi-standard-keymap.js`](userscripts/kodi-standard-keymap.js) | Kodi default `keyboard.xml` playback shortcuts, chapter navigation, playback speed, Stats for Nerds, and Audio/Subtitle track pickers for YouTube TV. | `mkdir -p /storage/.kodi/userdata/addon_data/flatpak.vacuumtubemod/userData/userscripts && curl -fsSL https://raw.githubusercontent.com/atrugiel69/vacuumtubemod-extras/main/userscripts/kodi-standard-keymap.js -o /storage/.kodi/userdata/addon_data/flatpak.vacuumtubemod/userData/userscripts/kodi-standard-keymap.js` |
 
 ### `captions-management.js` Reference
@@ -28,6 +29,19 @@ Edit the `CONFIG` block at the top of `captions-management.js` to customize beha
 | `preferManualOverAuto` | `true` | Prefer manually uploaded subtitles over auto-generated (`ASR`) tracks when both exist for the target language. |
 | `allowAutoTranslateFallback` | `true` | Fall back to YouTube auto-translation into your first preferred language when no matching native subtitle track exists. |
 | `respectManualOverridePerVideo` | `true` | Keep any manual subtitle track selection or toggle you make during the current video without overwriting it. |
+
+### `friendly-stats.js` Reference
+
+Event-driven via `MutationObserver` (zero polling while Stats for Nerds is closed) and locale-independent. Clones native Stats rows so styling from `stats-panel-style.css` is inherited automatically.
+
+Edit the `CONFIG` block at the top of `friendly-stats.js` to customize behavior:
+
+| Option | Default | Description |
+|---|---|---|
+| `showVideoRow` | `true` | Show the human-readable `Video` summary row above `Codecs`. |
+| `showAudioRow` | `true` | Show the human-readable `Audio` summary row above `Codecs`. |
+| `formatLocalDate` | `true` | Replace the verbose GMT `Date` row with compact local time (`YYYY-MM-DD HH:MM:SS`). |
+| `videoLabel` / `audioLabel` | `'Video'` / `'Audio'` | Custom labels for the injected summary rows. |
 
 ### `kodi-standard-keymap.js` Reference
 
@@ -62,3 +76,7 @@ Seek intervals, volume step size, and optional toggles (`enableVolumeKeys`, `ena
 |---|---|---|
 | [`stats-panel-style.css`](userstyles/stats-panel-style.css) | Restyles YouTube TV's Stats for Nerds overlay with configurable corner placement, compact font size, background opacity, and panel/label width via `:root` CSS variables. | `mkdir -p /storage/.kodi/userdata/addon_data/flatpak.vacuumtubemod/userData/userstyles && curl -fsSL https://raw.githubusercontent.com/atrugiel69/vacuumtubemod-extras/main/userstyles/stats-panel-style.css -o /storage/.kodi/userdata/addon_data/flatpak.vacuumtubemod/userData/userstyles/stats-panel-style.css` |
 | [`subtitle-styling.css`](userstyles/subtitle-styling.css) | Restyles YouTube TV subtitles with configurable font, weight, text/stroke color and opacity, transparent background, scale, horizontal alignment, and vertical offset via `:root` CSS variables. | `mkdir -p /storage/.kodi/userdata/addon_data/flatpak.vacuumtubemod/userData/userstyles && curl -fsSL https://raw.githubusercontent.com/atrugiel69/vacuumtubemod-extras/main/userstyles/subtitle-styling.css -o /storage/.kodi/userdata/addon_data/flatpak.vacuumtubemod/userData/userstyles/subtitle-styling.css` |
+
+## Credits
+
+Thanks to **frodo19** from LibreELEC forums for many ideas and suggestions.
