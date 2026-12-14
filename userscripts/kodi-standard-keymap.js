@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Kodi Standard Keymap
-// @version      1.0.0
+// @version      1.1.0
 // @description  Kodi default keyboard.xml playback shortcuts, chapter navigation, and track pickers for YouTube TV
 // @author       atrugiel69
 // ==/UserScript==
@@ -20,11 +20,175 @@
         toastDurationMs: 3000
     };
 
+    // -------------------------------------------------------------------------
+    // User-Editable Keymap
+    // -------------------------------------------------------------------------
+    // Format:
+    //   - Single keys: 'x', 'space', 'pageup', 'f8', '[', '+', '#'
+    //   - Modifiers:   'ctrl+a', 'alt+right' (or 'alt+arrowright'), 'shift+t'
+    //   - Multiple keys per action are supported; set an action to [] to disable it.
+    //   - Avoid binding bare 'up'/'down'/'left'/'right'/'enter'/'escape'/'backspace'
+    //     in playback, as YouTube TV uses them to navigate its on-screen controls.
+    const KEYMAP = {
+        global: {
+            vtSettings: ['alt+s']
+        },
+        home: {
+            vtSettings: ['m']
+        },
+        playback: {
+            stop: ['x', 'mediastop'],
+            play: ['p'],
+            playPause: ['space', 'mediaplaypause'],
+            stepForward: ['f', 'mediafastforward', '.'],
+            stepBack: ['r', 'mediarewind', ','],
+            smallStepBack: ["'"],
+            bigStepForward: ['['],
+            bigStepBack: [']'],
+            nextChapter: ['pageup', 'mediatracknext'],
+            prevChapter: ['pagedown', 'mediatrackprevious'],
+            toggleSubtitles: ['t'],
+            subtitlePicker: ['l'],
+            audioPicker: ['ctrl+a'],
+            speedUp: ['alt+arrowright'],
+            speedDown: ['alt+arrowleft'],
+            statsForNerds: ['o'],
+            playerSettings: ['m'],
+            volumeUp: ['+', '='],
+            volumeDown: ['-'],
+            mute: ['f8']
+        }
+    };
+
     let toastTimer = null;
     const cachedChaptersByVideoId = new Map();
+    const MAX_CHAPTER_CACHE_ENTRIES = 200;
     let lastChapterJumpAt = 0;
+    const lastMediaTrackHandledAt = {
+        mediatracknext: -Infinity,
+        mediatrackprevious: -Infinity
+    };
     let pickerState = null;
     let settingsPollRaf = null;
+
+    // -------------------------------------------------------------------------
+    // Keymap Normalization & Compilation
+    // -------------------------------------------------------------------------
+
+    const KEY_ALIASES = {
+        ' ': 'space',
+        spacebar: 'space',
+        esc: 'escape',
+        return: 'enter',
+        up: 'arrowup',
+        down: 'arrowdown',
+        left: 'arrowleft',
+        right: 'arrowright',
+        pgup: 'pageup',
+        pgdn: 'pagedown',
+        pgdown: 'pagedown',
+        del: 'delete',
+        ins: 'insert',
+        plus: '+',
+        minus: '-',
+        equals: '=',
+        period: '.',
+        comma: ',',
+        quote: "'",
+        apostrophe: "'",
+        opensquarebracket: '[',
+        closesquarebracket: ']',
+        playpause: 'mediaplaypause',
+        fastforward: 'mediafastforward',
+        rewind: 'mediarewind',
+        nexttrack: 'mediatracknext',
+        prevtrack: 'mediatrackprevious',
+        previoustrack: 'mediatrackprevious',
+        volumeup: 'audiovolumeup',
+        volumedown: 'audiovolumedown',
+        volumemute: 'audiovolumemute'
+    };
+
+    const MOD_NAMES = new Set(['ctrl', 'control', 'alt', 'option', 'shift', 'meta', 'super', 'cmd', 'win']);
+    const MOD_ORDER = ['ctrl', 'alt', 'shift', 'meta'];
+    const VOLUME_ACTIONS = new Set(['volumeUp', 'volumeDown', 'mute']);
+
+    function normalizeKeyToken(token) {
+        if (token === ' ') return 'space';
+        const lower = String(token ?? '').trim().toLowerCase();
+        if (!lower) return '';
+        return KEY_ALIASES[lower] || lower;
+    }
+
+    function normalizeComboSpec(spec) {
+        if (spec === ' ') return 'space';
+        let rest = String(spec ?? '').trim().toLowerCase();
+        if (!rest) return '';
+
+        const mods = new Set();
+        while (true) {
+            const m = rest.match(/^(ctrl|control|alt|option|shift|meta|super|cmd|win)\s*\+\s*([\s\S]+)$/);
+            if (!m) break;
+            const mod = m[1];
+            if (mod === 'ctrl' || mod === 'control') mods.add('ctrl');
+            else if (mod === 'alt' || mod === 'option') mods.add('alt');
+            else if (mod === 'shift') mods.add('shift');
+            else mods.add('meta');
+            rest = m[2] === ' ' ? 'space' : m[2].trim();
+        }
+
+        const key = normalizeKeyToken(rest);
+        if (!key || MOD_NAMES.has(key)) return '';
+        if (key.length > 1 && /[\s+]/.test(key)) return '';
+
+        const orderedMods = MOD_ORDER.filter((m) => mods.has(m));
+        return [...orderedMods, key].join('+');
+    }
+
+    function isNonAlphaSymbol(key) {
+        return key.length === 1 && key.toLowerCase() === key.toUpperCase();
+    }
+
+    function eventToCandidateCombos(event) {
+        const rawKey = String(event.key || '');
+        const key = normalizeKeyToken(rawKey === ' ' ? 'space' : rawKey);
+        if (!key) return [];
+
+        const mods = [];
+        if (event.ctrlKey) mods.push('ctrl');
+        if (event.altKey) mods.push('alt');
+        if (event.shiftKey) mods.push('shift');
+        if (event.metaKey) mods.push('meta');
+
+        const candidates = [[...mods, key].join('+')];
+        const pushUnique = (combo) => {
+            if (!candidates.includes(combo)) candidates.push(combo);
+        };
+
+        if (isNonAlphaSymbol(key)) {
+            if (event.shiftKey) {
+                pushUnique([...mods.filter((m) => m !== 'shift'), key].join('+'));
+            }
+            const isAltGraph = typeof event.getModifierState === 'function' && event.getModifierState('AltGraph');
+            if (isAltGraph && (event.ctrlKey || event.altKey)) {
+                const withoutAltGr = mods.filter((m) => m !== 'ctrl' && m !== 'alt');
+                pushUnique([...withoutAltGr, key].join('+'));
+                if (event.shiftKey) {
+                    pushUnique([...withoutAltGr.filter((m) => m !== 'shift'), key].join('+'));
+                }
+            }
+        }
+
+        return candidates;
+    }
+
+    function resolveAction(compiledMap, event) {
+        for (const combo of eventToCandidateCombos(event)) {
+            const action = compiledMap.get(combo);
+            if (action) return action;
+        }
+        return null;
+    }
 
     // -------------------------------------------------------------------------
     // UI Helpers & Guards
@@ -394,6 +558,15 @@
         return '';
     }
 
+    function cacheChapters(vid, chapters) {
+        if (!vid) return;
+        if (!cachedChaptersByVideoId.has(vid) && cachedChaptersByVideoId.size >= MAX_CHAPTER_CACHE_ENTRIES) {
+            const oldestKey = cachedChaptersByVideoId.keys().next().value;
+            if (oldestKey !== undefined) cachedChaptersByVideoId.delete(oldestKey);
+        }
+        cachedChaptersByVideoId.set(vid, chapters);
+    }
+
     function getVideoChapters(player) {
         const vid = getCurrentWatchVideoId(player);
         if (vid && cachedChaptersByVideoId.has(vid)) {
@@ -405,14 +578,14 @@
             : null;
         const fromWatchNext = extractChaptersFromPayload(watchNext);
         if (fromWatchNext.length > 0) {
-            if (vid) cachedChaptersByVideoId.set(vid, fromWatchNext);
+            cacheChapters(vid, fromWatchNext);
             return fromWatchNext;
         }
 
         const resp = player?.getPlayerResponse?.();
         const fromResp = extractChaptersFromPayload(resp);
         if (fromResp.length > 0) {
-            if (vid) cachedChaptersByVideoId.set(vid, fromResp);
+            cacheChapters(vid, fromResp);
             return fromResp;
         }
 
@@ -434,7 +607,7 @@
                 chapters.sort((a, b) => a.startSec - b.startSec);
                 const deduped = chapters.filter((ch, idx) => idx === 0 || ch.startSec > chapters[idx - 1].startSec);
                 if (deduped.length >= 2) {
-                    if (vid) cachedChaptersByVideoId.set(vid, deduped);
+                    cacheChapters(vid, deduped);
                     return deduped;
                 }
             }
@@ -514,38 +687,6 @@
             showToast(label);
         }
     }
-
-    function installMediaSessionChapterOverride() {
-        if (!CONFIG.enableMediaSessionChapters) return;
-        const ms = navigator.mediaSession;
-        if (!ms || typeof ms.setActionHandler !== 'function' || ms.setActionHandler.__vtStdChaptersHooked) return;
-
-        const origSetActionHandler = ms.setActionHandler.bind(ms);
-        const chapterAction = (dir) => () => {
-            if (!isPlaybackActive() || isSettingsOverlayOpen()) return;
-            const player = getPlayer();
-            const video = getVideo(player);
-            jumpChapter(player, video, dir);
-        };
-
-        ms.setActionHandler = function (action, handler) {
-            if (action === 'nexttrack') {
-                return origSetActionHandler('nexttrack', handler ? chapterAction(1) : null);
-            }
-            if (action === 'previoustrack') {
-                return origSetActionHandler('previoustrack', handler ? chapterAction(-1) : null);
-            }
-            return origSetActionHandler(action, handler);
-        };
-        ms.setActionHandler.__vtStdChaptersHooked = true;
-
-        try {
-            origSetActionHandler('nexttrack', chapterAction(1));
-            origSetActionHandler('previoustrack', chapterAction(-1));
-        } catch {}
-    }
-
-    installMediaSessionChapterOverride();
 
     // -------------------------------------------------------------------------
     // Stats for Nerds & Subtitles Toggle
@@ -665,6 +806,8 @@
     }
 
     function openTrackPicker({ kind, title, labels, activeIdx, onSelect }) {
+        if (!Array.isArray(labels) || labels.length === 0) return;
+
         if (isPickerOpen()) {
             const sameKind = pickerState.kind === kind;
             closePicker();
@@ -769,58 +912,6 @@
 
         pickerState = { kind, rows, focusIdx, activeIdx, backdrop, onSelect };
         renderPickerFocus();
-    }
-
-    function handlePickerKeydown(event) {
-        if (!isPickerOpen()) return false;
-
-        const key = event.key;
-        const lower = key === ' ' ? 'space' : String(key || '').toLowerCase();
-
-        if (key === 'ArrowUp') {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            const len = pickerState.rows.length;
-            pickerState.focusIdx = (pickerState.focusIdx - 1 + len) % len;
-            renderPickerFocus();
-            return true;
-        }
-        if (key === 'ArrowDown') {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            const len = pickerState.rows.length;
-            pickerState.focusIdx = (pickerState.focusIdx + 1) % len;
-            renderPickerFocus();
-            return true;
-        }
-        if (key === 'Enter' || lower === 'space') {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            if (!event.repeat) {
-                const { focusIdx, onSelect } = pickerState;
-                closePicker();
-                onSelect(focusIdx);
-            }
-            return true;
-        }
-        const isToggleClose =
-            (pickerState.kind === 'subtitle' && !event.ctrlKey && !event.altKey && !event.metaKey && lower === 'l') ||
-            (pickerState.kind === 'audio' && event.ctrlKey && !event.altKey && !event.metaKey && lower === 'a');
-
-        if (key === 'Escape' || key === 'Backspace' || lower === 'x' || isToggleClose) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            if (!event.repeat) {
-                closePicker();
-            }
-            return true;
-        }
-        if (key === 'ArrowLeft' || key === 'ArrowRight') {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            return true;
-        }
-        return false;
     }
 
     window.addEventListener('hashchange', closePicker);
@@ -1067,6 +1158,270 @@
     }
 
     // -------------------------------------------------------------------------
+    // Action Registry, Compiled Maps & MediaSession Hook
+    // -------------------------------------------------------------------------
+
+    const ACTIONS = {
+        vtSettings: {
+            repeatable: false,
+            canRun: () => typeof window.vtOpenSettingsOverlay === 'function',
+            run: () => window.vtOpenSettingsOverlay()
+        },
+        stop: {
+            repeatable: false,
+            run: () => sendEscape()
+        },
+        play: {
+            repeatable: false,
+            run: (_player, video) => {
+                if (video && video.paused) {
+                    const p = video.play();
+                    if (p && typeof p.catch === 'function') p.catch(() => {});
+                }
+            }
+        },
+        playPause: {
+            repeatable: false,
+            run: (_player, video) => {
+                if (!video) return;
+                if (video.paused) {
+                    const p = video.play();
+                    if (p && typeof p.catch === 'function') p.catch(() => {});
+                } else {
+                    video.pause();
+                }
+            }
+        },
+        stepForward: {
+            repeatable: true,
+            run: (player, video) => seekBy(player, video, CONFIG.seekStepSec)
+        },
+        stepBack: {
+            repeatable: true,
+            run: (player, video) => seekBy(player, video, -CONFIG.seekStepSec)
+        },
+        smallStepBack: {
+            repeatable: false,
+            run: (player, video) => seekBy(player, video, -CONFIG.smallStepBackSec)
+        },
+        bigStepForward: {
+            repeatable: true,
+            run: (player, video) => seekBy(player, video, CONFIG.bigStepSec)
+        },
+        bigStepBack: {
+            repeatable: true,
+            run: (player, video) => seekBy(player, video, -CONFIG.bigStepSec)
+        },
+        nextChapter: {
+            repeatable: false,
+            run: (player, video) => jumpChapter(player, video, 1)
+        },
+        prevChapter: {
+            repeatable: false,
+            run: (player, video) => jumpChapter(player, video, -1)
+        },
+        toggleSubtitles: {
+            repeatable: false,
+            run: (player) => toggleSubtitles(player)
+        },
+        subtitlePicker: {
+            repeatable: false,
+            run: (player) => openSubtitlePicker(player)
+        },
+        audioPicker: {
+            repeatable: false,
+            run: (player) => openAudioPicker(player)
+        },
+        speedUp: {
+            repeatable: false,
+            run: (player, video) => stepPlaybackRate(player, video, 1)
+        },
+        speedDown: {
+            repeatable: false,
+            run: (player, video) => stepPlaybackRate(player, video, -1)
+        },
+        statsForNerds: {
+            repeatable: false,
+            run: (player) => toggleStatsForNerds(player)
+        },
+        playerSettings: {
+            repeatable: false,
+            run: () => openPlayerSettings()
+        },
+        volumeUp: {
+            repeatable: true,
+            run: (player, video) => adjustVolume(player, video, CONFIG.volumeStep)
+        },
+        volumeDown: {
+            repeatable: true,
+            run: (player, video) => adjustVolume(player, video, -CONFIG.volumeStep)
+        },
+        mute: {
+            repeatable: false,
+            run: (player, video) => toggleMute(player, video)
+        }
+    };
+
+    function compileSection(sectionObj, sectionName) {
+        const map = new Map();
+        if (!sectionObj || typeof sectionObj !== 'object') return map;
+
+        for (const [actionName, rawSpecs] of Object.entries(sectionObj)) {
+            if (!Object.prototype.hasOwnProperty.call(ACTIONS, actionName)) {
+                console.warn(`[KodiStandardKeymap] Unknown action "${actionName}" in KEYMAP.${sectionName}`);
+                continue;
+            }
+            if (!CONFIG.enableVolumeKeys && VOLUME_ACTIONS.has(actionName)) continue;
+
+            const specs = Array.isArray(rawSpecs) ? rawSpecs : [rawSpecs];
+            for (const spec of specs) {
+                if (spec === null || spec === undefined || spec === '') continue;
+                const combo = normalizeComboSpec(spec);
+                if (!combo) {
+                    console.warn(`[KodiStandardKeymap] Invalid key spec "${spec}" for KEYMAP.${sectionName}.${actionName}`);
+                    continue;
+                }
+                if (map.has(combo) && map.get(combo) !== actionName) {
+                    console.warn(
+                        `[KodiStandardKeymap] Duplicate key "${combo}" in KEYMAP.${sectionName}: "${actionName}" overrides "${map.get(combo)}"`
+                    );
+                }
+                map.set(combo, actionName);
+            }
+        }
+        return map;
+    }
+
+    const GLOBAL_MAP = compileSection(KEYMAP.global, 'global');
+    const HOME_MAP = compileSection(KEYMAP.home, 'home');
+    const PLAYBACK_MAP = compileSection(KEYMAP.playback, 'playback');
+
+    function claimMediaTrackDedupeSlot(mediaKey) {
+        const now = performance.now();
+        if (now - lastMediaTrackHandledAt[mediaKey] < 180) return false;
+        lastMediaTrackHandledAt[mediaKey] = now;
+        return true;
+    }
+
+    function installMediaSessionOverride() {
+        if (!CONFIG.enableMediaSessionChapters) return;
+        const hasNext = PLAYBACK_MAP.has('mediatracknext');
+        const hasPrev = PLAYBACK_MAP.has('mediatrackprevious');
+        if (!hasNext && !hasPrev) return;
+
+        const ms = navigator.mediaSession;
+        if (!ms || typeof ms.setActionHandler !== 'function' || ms.setActionHandler.__vtStdChaptersHooked) return;
+
+        const origSetActionHandler = ms.setActionHandler.bind(ms);
+        const makeTrackHandler = (mediaKey) => () => {
+            if (!isPlaybackActive() || isSettingsOverlayOpen()) return;
+            const actionName = PLAYBACK_MAP.get(mediaKey);
+            const def = actionName ? ACTIONS[actionName] : null;
+            if (!def) return;
+            if (typeof def.canRun === 'function' && !def.canRun()) return;
+            if (!claimMediaTrackDedupeSlot(mediaKey)) return;
+            const player = getPlayer();
+            const video = getVideo(player);
+            def.run(player, video);
+        };
+
+        ms.setActionHandler = function (action, handler) {
+            if (action === 'nexttrack' && hasNext) {
+                return origSetActionHandler('nexttrack', handler ? makeTrackHandler('mediatracknext') : null);
+            }
+            if (action === 'previoustrack' && hasPrev) {
+                return origSetActionHandler('previoustrack', handler ? makeTrackHandler('mediatrackprevious') : null);
+            }
+            return origSetActionHandler(action, handler);
+        };
+        ms.setActionHandler.__vtStdChaptersHooked = true;
+
+        try {
+            if (hasNext) origSetActionHandler('nexttrack', makeTrackHandler('mediatracknext'));
+            if (hasPrev) origSetActionHandler('previoustrack', makeTrackHandler('mediatrackprevious'));
+        } catch {}
+    }
+
+    installMediaSessionOverride();
+
+    function handlePickerKeydown(event) {
+        if (!isPickerOpen()) return false;
+
+        const key = event.key;
+        const lower = key === ' ' ? 'space' : String(key || '').toLowerCase();
+
+        if (key === 'ArrowUp') {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            const len = pickerState.rows.length;
+            pickerState.focusIdx = (pickerState.focusIdx - 1 + len) % len;
+            renderPickerFocus();
+            return true;
+        }
+        if (key === 'ArrowDown') {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            const len = pickerState.rows.length;
+            pickerState.focusIdx = (pickerState.focusIdx + 1) % len;
+            renderPickerFocus();
+            return true;
+        }
+        if (key === 'Enter' || lower === 'space') {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            if (!event.repeat) {
+                const { focusIdx, onSelect } = pickerState;
+                closePicker();
+                onSelect(focusIdx);
+            }
+            return true;
+        }
+
+        const playbackAction = resolveAction(PLAYBACK_MAP, event);
+        const isToggleClose =
+            (pickerState.kind === 'subtitle' && playbackAction === 'subtitlePicker') ||
+            (pickerState.kind === 'audio' && playbackAction === 'audioPicker');
+        const isStopClose = playbackAction === 'stop';
+
+        if (key === 'Escape' || key === 'Backspace' || isStopClose || isToggleClose) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            if (!event.repeat) {
+                closePicker();
+            }
+            return true;
+        }
+        if (key === 'ArrowLeft' || key === 'ArrowRight') {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            return true;
+        }
+        return false;
+    }
+
+    function dispatchMappedAction(actionName, event, getMediaTargets, isPlaybackScope) {
+        const def = ACTIONS[actionName];
+        if (!def) return false;
+        if (typeof def.canRun === 'function' && !def.canRun()) return false;
+
+        event.preventDefault();
+        event.stopImmediatePropagation();
+
+        if (event.repeat && !def.repeatable) return true;
+
+        if (isPlaybackScope && !event.repeat && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey) {
+            const rawLower = normalizeKeyToken(String(event.key || ''));
+            if (rawLower === 'mediatracknext' || rawLower === 'mediatrackprevious') {
+                if (!claimMediaTrackDedupeSlot(rawLower)) return true;
+            }
+        }
+
+        const { player, video } = getMediaTargets();
+        def.run(player, video);
+        return true;
+    }
+
+    // -------------------------------------------------------------------------
     // Main Keyboard Listeners
     // -------------------------------------------------------------------------
 
@@ -1080,165 +1435,42 @@
         }
         if (isSettingsOverlayOpen() || isTypingTarget(event.target)) return;
 
-        const rawKey = String(event.key || '');
-        const key = rawKey === ' ' ? 'space' : rawKey.toLowerCase();
-
-        // Global modifier shortcut: Alt+S -> VacuumTube Settings
-        if (event.altKey && !event.ctrlKey && !event.metaKey && key === 's') {
-            if (!isSearchOrKeyboardActive() && typeof window.vtOpenSettingsOverlay === 'function') {
-                event.preventDefault();
-                event.stopImmediatePropagation();
-                if (!event.repeat) window.vtOpenSettingsOverlay();
+        let cachedTargets = null;
+        const getMediaTargets = () => {
+            if (!cachedTargets) {
+                const player = getPlayer();
+                cachedTargets = { player, video: getVideo(player) };
             }
-            return;
+            return cachedTargets;
+        };
+
+        if (!isSearchOrKeyboardActive()) {
+            const globalAction = resolveAction(GLOBAL_MAP, event);
+            if (globalAction && dispatchMappedAction(globalAction, event, getMediaTargets, false)) {
+                return;
+            }
         }
 
         if (!isPlaybackActive()) {
-            if (!event.ctrlKey && !event.altKey && !event.metaKey && key === 'm') {
-                if (!isSearchOrKeyboardActive() && typeof window.vtOpenSettingsOverlay === 'function') {
-                    event.preventDefault();
-                    event.stopImmediatePropagation();
-                    if (!event.repeat) window.vtOpenSettingsOverlay();
+            if (!isSearchOrKeyboardActive()) {
+                const homeAction = resolveAction(HOME_MAP, event);
+                if (homeAction) {
+                    dispatchMappedAction(homeAction, event, getMediaTargets, false);
                 }
             }
             return;
         }
 
-        const player = getPlayer();
-        const video = getVideo(player);
-
-        // Playback modifier shortcuts (Kodi FullscreenVideo)
-        if (event.ctrlKey && !event.altKey && !event.metaKey && key === 'a') {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            if (!event.repeat) openAudioPicker(player);
-            return;
-        }
-        if (event.altKey && !event.ctrlKey && !event.metaKey && (key === 'arrowleft' || key === 'arrowright')) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            if (!event.repeat) stepPlaybackRate(player, video, key === 'arrowright' ? 1 : -1);
-            return;
-        }
-
-        if (event.ctrlKey || event.altKey || event.metaKey) return;
-
-        const volumeKeys = CONFIG.enableVolumeKeys ? ['+', '=', '-', 'f8'] : [];
-        const repeatableKeys = ['f', 'r', 'mediafastforward', 'mediarewind', '.', ',', '[', ']', '+', '=', '-'];
-        const handledKeys = [
-            'x', 'mediastop', 'p', 'space', 'mediaplaypause',
-            'f', 'mediafastforward', 'r', 'mediarewind',
-            '.', ',', "'", '[', ']',
-            'pageup', 'pagedown', 'mediatracknext', 'mediatrackprevious',
-            't', 'l', 'o', 'm',
-            ...volumeKeys
-        ];
-
-        if (!handledKeys.includes(key)) return;
-
-        if (event.repeat && !repeatableKeys.includes(key)) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            return;
-        }
-
-        event.preventDefault();
-        event.stopImmediatePropagation();
-
-        switch (key) {
-            case 'x':
-            case 'mediastop':
-                sendEscape();
-                break;
-
-            case 'p':
-                if (video && video.paused) {
-                    const p = video.play();
-                    if (p && typeof p.catch === 'function') p.catch(() => {});
-                }
-                break;
-
-            case 'space':
-            case 'mediaplaypause':
-                if (video) {
-                    if (video.paused) {
-                        const p = video.play();
-                        if (p && typeof p.catch === 'function') p.catch(() => {});
-                    } else {
-                        video.pause();
-                    }
-                }
-                break;
-
-            case 'f':
-            case 'mediafastforward':
-            case '.':
-                seekBy(player, video, CONFIG.seekStepSec);
-                break;
-
-            case 'r':
-            case 'mediarewind':
-            case ',':
-                seekBy(player, video, -CONFIG.seekStepSec);
-                break;
-
-            case "'":
-                seekBy(player, video, -CONFIG.smallStepBackSec);
-                break;
-
-            case '[':
-                seekBy(player, video, CONFIG.bigStepSec);
-                break;
-
-            case ']':
-                seekBy(player, video, -CONFIG.bigStepSec);
-                break;
-
-            case 'pageup':
-            case 'mediatracknext':
-                jumpChapter(player, video, 1);
-                break;
-
-            case 'pagedown':
-            case 'mediatrackprevious':
-                jumpChapter(player, video, -1);
-                break;
-
-            case 't':
-                toggleSubtitles(player);
-                break;
-
-            case 'l':
-                openSubtitlePicker(player);
-                break;
-
-            case 'o':
-                toggleStatsForNerds(player);
-                break;
-
-            case 'm':
-                openPlayerSettings();
-                break;
-
-            case '+':
-            case '=':
-                adjustVolume(player, video, CONFIG.volumeStep);
-                break;
-
-            case '-':
-                adjustVolume(player, video, -CONFIG.volumeStep);
-                break;
-
-            case 'f8':
-                toggleMute(player, video);
-                break;
+        const playbackAction = resolveAction(PLAYBACK_MAP, event);
+        if (playbackAction) {
+            dispatchMappedAction(playbackAction, event, getMediaTargets, true);
         }
     }, true);
 
     document.addEventListener('keyup', (event) => {
-        if (!isPlaybackActive() || isSettingsOverlayOpen()) return;
-        const key = String(event.key || '').toLowerCase();
-        if (key === 'mediatracknext' || key === 'mediatrackprevious') {
+        if (!isPlaybackActive() || isSettingsOverlayOpen() || isTypingTarget(event.target)) return;
+        const key = normalizeKeyToken(String(event.key || ''));
+        if ((key === 'mediatracknext' || key === 'mediatrackprevious') && resolveAction(PLAYBACK_MAP, event)) {
             event.preventDefault();
             event.stopImmediatePropagation();
         }
